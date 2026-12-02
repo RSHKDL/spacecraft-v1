@@ -51,7 +51,7 @@ final class FormFleet
         }
 
         if (!in_array($this->flagshipId, $this->shipIds, true)) {
-            $context->buildViolation('fleet.form.flagship_not_enlisted')
+            $context->buildViolation('fleet.form.flagship_not_assigned')
                 ->atPath('flagshipId')
                 ->addViolation();
         }

@@ -4,18 +4,26 @@ The shared vocabulary of the domain. Every term here has **one** meaning, used
 identically in conversation, tests and code. If they disagree, the code is the
 authority: update this document.
 
-## Phase 1 — Build a ship
+Terms are grouped by domain module (`src/Domain/<Module>`). Terms named ahead of
+the code live in [Reserved terms](#reserved-terms).
+
+## Ship
 
 | Term | Kind | Definition |
 |---|---|---|
-| **Ship** | Aggregate Root | A physical ship: a concrete, ownable, storable unit. Has its own **identity** (`ShipId`), independent of its name. Comes into existence through the `Ship::build(id, class, name?)` named constructor, which enforces its invariants. |
+| **Ship** | Aggregate Root | A physical ship: a concrete, ownable, storable unit. Has its own **identity** (`ShipId`), independent of its name. Comes into existence through the `Ship::build(id, design)` named constructor, which enforces its invariants: class, design revision and `Loadout` come from the `ShipDesign`, the hull starts intact. A ship is built **unnamed**: its name comes later, through `christen()`. |
 | **ShipId** | Value Object | The ship's synthetic identity: a UUIDv7, generated in the domain before persistence. Globally unique and stable — never derived from business data (which can collide or change). |
-| **ShipName** | Value Object | The ship's name. Always valid: **non-empty**, length-bounded. **Not unique** — like real vessels, two ships may share a name. **Optional on a Ship** (`?ShipName`): a freshly built ship may have no name yet. "Unnamed" is modelled as the *absence* of a `ShipName` (`null`), never as an empty `ShipName` — absence and empty value are different things. |
+| **ShipName** | Value Object | The ship's name. Always valid: **non-empty**, length-bounded. **Not unique** — like real vessels, two ships may share a name. **Optional on a Ship** (`?ShipName`): a freshly built ship has none until it is christened. "Unnamed" is modelled as the *absence* of a `ShipName` (`null`), never as an empty `ShipName` — absence and empty value are different things. |
 | **ShipClass** | Value Object (enum) | The ship's class, from smallest to largest: Corvette, Frigate, Destroyer, Cruiser, Battleship. Drives the hull `max` (and, later, the power budget and slot count). |
 | **ShipHull** | Value Object | Structural points as `{ current, max }`, with the invariant `0 <= current <= max`. `max` derives from the `ShipClass`; `current == max` at build time. Minimal for now — no damage/repair behavior until a test requires it. |
-| **BuildShip** | Command (use case) | Phase 1 use case: direct creation of a ship. The handler calls `Ship::build()`. |
+| **HullStatus** | Value Object (enum) | The state of a hull, **derived** from `ShipHull`, never stored: **Intact** (`current == max`), **Damaged**, **Destroyed** (`current` below 10 % of `max`). A destroyed ship is a **wreck**: it still exists, and stays assigned to its fleet (see *Degraded fleets*). Describes one ship; a fleet's state is its `Readiness`. |
+| **HullLayout** | Value Object | How many components of the **multiple** types a hull takes, given by its `ShipClass` for now: a number of **weapon slots** and of **auxiliary slots**. Single types need no layout: every hull has one place for each. When sections arrive, the layout will come from the chosen sections instead: the rest of the model only reads a `HullLayout`. |
+| **Slot** | Concept | A place for exactly **one** component. Every hull has one slot per single type; weapon and auxiliary slots are counted by the `HullLayout`. Empty slots are allowed, except the reactor's. |
+| **Loadout** | Value Object | The components fitted on a ship, copied from a design revision. A ship changes its loadout only through a design, never component by component. |
+| **BuildShip** | Command (use case) | Builds a ship **from a `ShipDesign`**: class and loadout come from its latest revision. The handler calls `Ship::build()`. Replaces the reserved term *BuildFromBlueprint*. |
+| **ChristenShip** | Command (use case) | Give a ship its name. The naval act, not a generic rename: a ship is christened **once**, and christening a ship that already has a name is refused. |
 
-### Layers — how a ship is created
+### How a ship is created
 
 Three distinct concerns, kept separate:
 
@@ -28,7 +36,7 @@ Three distinct concerns, kept separate:
    bypassing the bus and handlers. Seeding a test DB is not a business use case,
    so it has no Command.
 
-## Phase 1bis — Fleets
+## Fleet
 
 | Term | Kind | Definition |
 |---|---|---|
@@ -53,8 +61,8 @@ user, never prevented by the aggregate:
   **formation**, not an invariant of life: a fleet is formed with a real group,
   but attrition may reduce it to a single ship, or to none at all. A fleet never
   disbands itself — `DisbandFleet` is a decision, not a consequence.
-- **Wrecks still enlisted.** Destroying a ship does not detach it. `Fleet` holds
-  `ShipId`, never `Ship`, so it cannot see a hull at zero — nothing about
+- **Wrecks stay assigned.** Destroying a ship does not detach it. `Fleet` holds
+  `ShipId`, never `Ship`, so it cannot see a destroyed hull — nothing about
   destruction happens inside the aggregate. A wreck leaves through `DetachShip`,
   by hand or by a scheduled sweep, never on its own.
 
@@ -70,14 +78,14 @@ in `detach()`. What the state gates is mobilisation, not existence.
 
 Two levels answer that question, and they are not interchangeable:
 
-- what `Fleet` can judge **alone** — how many ships are enlisted, whether a
+- what `Fleet` can judge **alone** — how many ships are assigned, whether a
   flagship is designated;
 - what needs the ships themselves — "the flagship is a wreck", "over half the
   hulls are critical". The aggregate holds no `HullStatus`, so these belong to a
   **domain service** receiving the fleet *and* the ships concerned.
 
-Consequence: since wrecks stay enlisted, a count of members is a count of
-*enlisted* ships, never of *usable* ones. No aggregate-level check can mean more
+Consequence: since wrecks stay assigned, a count of members is a count of
+*assigned* ships, never of *usable* ones. No aggregate-level check can mean more
 than that.
 
 ### Two ship lists, two questions
@@ -92,7 +100,7 @@ filters over one list, but two screens answering different questions:
 The write side references across aggregates by identity; the read side is free to
 join. That asymmetry is deliberate, not an inconsistency.
 
-## Phase 2 — Components & designs
+## ShipDesign
 
 Inspired by the ship designer of 4X games (Stellaris): ships are built from
 **designs**, designs are composed of **components** picked from a catalog.
@@ -127,24 +135,13 @@ intended meaning, not a side effect.
 
 | Term | Kind | Definition |
 |---|---|---|
-| **ComponentModel** | Aggregate Root (Catalog) | A component **model** on offer, e.g. reactor "A Mk1". Has a `ComponentType`, the **`ShipClass`es it fits** (at least one), a `Manufacturer`, a designation, and either a power output (reactors) or a power draw (everything else). A line is declined per hull, each model with its own stats: reactor "AA10" fits corvettes and destroyers, "AA10-s" cruisers only, "AA10-x" battleships only. Enters the catalog through `ComponentModel::release()`. **Interchangeable units**: two units of the same model cannot be told apart, so a design line has no identity of its own (see `ShipComponent` in reserved terms). |
-| **ComponentModelId** | Value Object | The model's identity, an `Identifier` like `ShipId` and `FleetId`. |
-| **ComponentType** | Value Object (enum) | What a component does. Also decides **how many** a design may carry. **Single** types, at most one per design: **reactor** (mandatory), **FTL drive**, **onboard computer**, **shield**, **armor**. **Multiple** types, limited by the slots of the `HullLayout`: **weapon**, **auxiliary** (everything else: jammer, cloaking device…). |
-| **Component** | Value Object | What a design or a ship carries: the characteristics of a `ComponentModel` **copied at the moment of use** (designation, manufacturer, type, compatible `ShipClass`es, power). Also keeps the source `ComponentModelId`, for **traceability only**. Nothing reads the catalog through it. Belongs to the `ShipDesign` aggregate (`Domain/ShipDesign`), not to the catalog: it is the design's copy. **No identity**: two components copied from the same model are equal. |
-| **Discontinue** | Command (use case) | Stop the production and sale of a component model. It disappears from what can be fitted in a **new** design or revision. Existing designs and ships are untouched. A state change, **not a deletion**: the catalog keeps its history. **Idempotent**: discontinuing an already discontinued model is a no-op, like detaching a ship that is not enlisted. |
-| **HullLayout** | Value Object | How many components of the **multiple** types a hull takes, given by its `ShipClass` for now: a number of **weapon slots** and of **auxiliary slots**. Single types need no layout: every hull has one place for each. When sections arrive, the layout will come from the chosen sections instead: the rest of the model only reads a `HullLayout`. |
-| **Slot** | Concept | A place for exactly **one** component. Every hull has one slot per single type; weapon and auxiliary slots are counted by the `HullLayout`. Empty slots are allowed, except the reactor's. |
-| **Compatibility** | Concept | A component fits a design only if the design's `ShipClass` is among the classes of its model. Decided by the catalog, **copied** into the `Component`, checked by `ShipDesign`. Per `ShipClass`, not per `HullLayout`: a component fits a hull, not a slot count. |
 | **ShipDesign** | Aggregate Root (Shipyard) | A named plan for one `ShipClass`: the `Component`s fitted on its `HullLayout`. **Always valid**: it has a reactor, at most one component of each single type, no more weapons and auxiliaries than its slots, only components compatible with its class, and a `PowerBalance` that is never negative. An invalid combination is a draft in the UI, never a `ShipDesign`. Replaces the reserved term *ShipBlueprint*. |
 | **ShipDesignId** | Value Object | The design's identity. |
 | **ShipDesignName** | Value Object | The design's name (*Harbinger*). Non-empty, length-bounded, trimmed. **Required**. Holds the bare name: the *-class* suffix (*Harbinger-class Frigate*) is a label, added by the template. |
+| **Component** | Value Object | What a design or a ship carries: the characteristics of a `ComponentModel` **copied at the moment of use** (designation, manufacturer, type, compatible `ShipClass`es, power). Also keeps the source `ComponentModelId`, for **traceability only**. Nothing reads the catalog through it. Belongs to the `ShipDesign` aggregate (`Domain/ShipDesign`), not to the catalog: it is the design's copy. **No identity**: two components copied from the same model are equal. |
+| **Compatibility** | Concept | A component fits a design only if the design's `ShipClass` is among the classes of its model. Decided by the catalog, **copied** into the `Component`, checked by `ShipDesign`. Per `ShipClass`, not per `HullLayout`: a component fits a hull, not a slot count. |
 | **Revision** | Concept | Editing a design produces a new **revision** of it. Ships keep the revision they were built or last retrofitted with. |
 | **PowerBalance** | Value Object | Power supplied (`PowerOutput`) minus power drawn (`PowerConsumption`). A measure: it **can be negative**, so a draft in the UI can show a deficit. The invariant belongs to `ShipDesign`: a design's balance is never negative. Replaces the reserved term *PowerBudget*. |
-| **Obsolete** | State of a `ShipDesign` | The design fits at least one discontinued component. Still a valid design, and its ships are still valid ships. Like *degraded* fleets, it is **surfaced**, not prevented. Open: can new ships still be built from it? (Probably not: a discontinued component can no longer be bought, and there is no stock yet.) |
-| **Loadout** | Value Object | The components fitted on a ship, copied from a design revision. A ship changes its loadout only through a design, never component by component. |
-| **BuildShip** | Command (use case) | *Evolves*: builds a ship **from a `ShipDesign`**: class and loadout come from its latest revision. Replaces the reserved term *BuildFromBlueprint*. |
-| **RetrofitShip** | Command (use case) | Bring a ship to a design of the same `ShipClass`: its class is kept, its design reference, revision and `Loadout` are copied from the design. Covers both the **latest revision of its own design** (what Stellaris calls an *upgrade*) and **another design**. Same design and same revision: no effect (idempotent by construction). |
-| **DesignShip** | Command (use case) | Bring a new `ShipDesign` into existence. Also the end of the **custom** path: a ship composed component by component in the UI is a draft, which becomes a design on validation, before `BuildShip` uses it. |
 
 ### Hull layouts
 
@@ -160,7 +157,7 @@ power rule of its own**: the invariant lives in one place, `ShipDesign`.
 
 **Always a design, even for one-off ships.** Two paths in the UI, one in the domain:
 - *quick build*: pick an existing design, `BuildShip`;
-- *custom build*: compose component by component (a UI draft), validate, `DesignShip`,
+- *custom build*: compose component by component (a UI draft), validate, `DrawShipDesign`,
   then `BuildShip` from it.
   The design **name is asked at validation**. The UI may pre-fill a suggestion, but
   the user confirms it: the domain only ever receives a chosen name, never a
@@ -169,22 +166,47 @@ power rule of its own**: the invariant lives in one place, `ShipDesign`.
 Changing a single component on an existing ship follows the same rule: derive a new
 design, then `RetrofitShip`. There is no command that edits a ship's loadout directly.
 
-## Reserved terms (Phase 2+)
+## Component
 
-Named now to keep the language consistent; not modelled yet.
+The catalog: the component models on offer.
+
+| Term | Kind | Definition |
+|---|---|---|
+| **ComponentModel** | Aggregate Root (Catalog) | A component **model** on offer, e.g. reactor "A Mk1". Has a `ComponentType`, the **`ShipClass`es it fits** (at least one), a `Manufacturer`, a designation, and either a power output (reactors) or a power draw (everything else). A line is declined per hull, each model with its own stats: reactor "AA10" fits corvettes and destroyers, "AA10-s" cruisers only, "AA10-x" battleships only. Enters the catalog through `ComponentModel::release()`. **Interchangeable units**: two units of the same model cannot be told apart, so a design line has no identity of its own (see `ShipComponent` in reserved terms). |
+| **ComponentModelId** | Value Object | The model's identity, an `Identifier` like `ShipId` and `FleetId`. |
+| **ComponentType** | Value Object (enum) | What a component does. Also decides **how many** a design may carry. **Single** types, at most one per design: **reactor** (mandatory), **FTL drive**, **onboard computer**, **shield**, **armor**. **Multiple** types, limited by the slots of the `HullLayout`: **weapon**, **auxiliary** (everything else: jammer, cloaking device…). |
+| **Discontinue** | Command (use case) | Stop the production and sale of a component model. It disappears from what can be fitted in a **new** design or revision. Existing designs and ships are untouched. A state change, **not a deletion**: the catalog keeps its history. **Idempotent**: discontinuing an already discontinued model is a no-op, like detaching a ship that is not assigned. |
+| **Power** | Interface | What `PowerOutput` and `PowerConsumption` share: an amount of energy, as an integer. Lets a `ComponentModel` hold either one. |
+| **PowerOutput** | Value Object | The power a reactor supplies. **Strictly positive**. |
+| **PowerConsumption** | Value Object | The power any other component draws. **Zero or more**: a component may draw nothing. |
+
+## Shared
+
+| Term | Kind | Definition |
+|---|---|---|
+| **Identifier** | Value Object (abstract) | The common base of every identity: `ShipId`, `FleetId`, `ShipDesignId`, `ComponentModelId`. A UUIDv7, generated in the domain. Two identifiers are equal only with the **same type and the same value**: a `ShipId` never equals a `FleetId`, even with the same UUID. |
+
+## Reserved terms
+
+Named ahead of the code to keep the language consistent. **Not modelled**: their
+meaning may still change, and some may never be implemented. A term leaves this
+list for its module's section when the code introduces it.
 
 | Term | Meaning |
 |---|---|
+| **RetrofitShip** | Command (use case). Bring a ship to a design of the same `ShipClass`: its class is kept, its design reference, revision and `Loadout` are copied from the design. Covers both the **latest revision of its own design** (what Stellaris calls an *upgrade*) and **another design**. Same design and same revision: no effect (idempotent by construction). The domain side exists (`Ship::retrofit()`), the command does not. |
+| **DrawShipDesign** | Command (use case). Bring a new `ShipDesign` into existence, through `ShipDesign::draw()`. Also the end of the **custom** path: a ship composed component by component in the UI is a draft, which becomes a design on validation, before `BuildShip` uses it. The domain side exists, the command does not. Replaces the reserved term *DesignShip*. |
+| **Obsolete** | State of a `ShipDesign`. The design fits at least one discontinued component. Still a valid design, and its ships are still valid ships. Like *degraded* fleets, it is **surfaced**, not prevented. Open: can new ships still be built from it? (Probably not: a discontinued component can no longer be bought, and there is no stock yet.) |
 | **CommissionShip** | Bringing an already-built ship into active service — a lifecycle step, distinct from construction. Candidate home for the **eligibility** rules (named, fully built, required components fitted): `Ship::commission()` enforces them once, and only a commissioned ship can be assigned to a fleet. Eligibility is a property of the ship; **availability** (not serving in a fleet) is a relation between aggregates — two different rules. |
 | **Section** | A part of a hull (bow, core, stern) with alternative variants to choose from. The `HullLayout` then comes from the chosen sections, no longer from the `ShipClass` directly. Trigger: a hull offered in several variants (more weapons versus more auxiliaries, for instance). |
 | **ShipComponent** | A physical, **identified** piece fitted on a ship (`ComponentId`), with its own lifecycle: wear, removal from one ship and refitting on another. An Entity, created by `BuildShip` from a design's `Component`, which stays a value: a design is a plan, not a set of physical pieces. Replaces the reserved term *ComponentUnit*. Trigger: the first rule that tells two pieces of the same model apart. |
 | **Stock** | How many units of a component are on hand. A third concept, distinct from the catalog (what exists) and the loadout (what is fitted). Would decide whether an obsolete design can still be built. |
 | **Mark** | The generation of a component within a line (Mk1, Mk2), with a *supersedes* relation between them. Not needed while upgrades go through designs. |
-| **Admiral** | The officer commanding a fleet. Will be an **Aggregate Root** (name, service number, specialty), not a value object — hence deliberately left out of Phase 1bis rather than modelled as a string and migrated later. A `Fleet` will reference one by identity. Trigger: when an admiral gains *behaviour* (a specialty that alters the fleet, a unique service number), not while it is only a name. |
+| **Admiral** | The officer commanding a fleet. Will be an **Aggregate Root** (name, service number, specialty), not a value object — hence deliberately left out of `Fleet` for now rather than modelled as a string and migrated later. A `Fleet` will reference one by identity. Trigger: when an admiral gains *behaviour* (a specialty that alters the fleet, a unique service number), not while it is only a name. |
 | **ShipPower** | A ship's combat strength, derived from its class and its `Loadout` (armour, weapons, defences, special abilities). Always computed, never entered. Not to be confused with `PowerBalance` (energy). Trigger: `Loadout`. |
-| **FleetPower** | A fleet's **estimated** combat strength, aggregated from its members' `ShipPower`. Never stored on `Fleet`: the aggregate holds `ShipId`, not `Ship`, so it is computed on the read side (or by a domain service). Open: whether wrecks and damaged hulls count — wrecks stay enlisted (see *Degraded fleets*). |
+| **FleetPower** | A fleet's **estimated** combat strength, aggregated from its members' `ShipPower`. Never stored on `Fleet`: the aggregate holds `ShipId`, not `Ship`, so it is computed on the read side (or by a domain service). Open: whether wrecks and damaged hulls count — wrecks stay assigned (see *Degraded fleets*). |
 | **FleetActivity** | What the fleet is doing right now: in transit, in orbit around a planet, docked at a shipyard, engaged in combat. Deliberately **not** "Status", which would collide with `HullStatus` and with a fleet's degraded state. Open: some activities imply a `Location` (docked ⇒ a shipyard, FTL transit ⇒ no planet) — the two may become a single value object so that incoherent pairs cannot be represented. |
 | **Readiness** | Whether a fleet is **operational** or in a degraded state (no flagship, fewer than two ships, none at all — see *Degraded fleets*). Distinct from `FleetActivity` (what the fleet is doing) and from `HullStatus` (the state of one ship). The part `Fleet` can judge alone (ship count, flagship designated) is derivable today; the part needing the ships themselves (wrecked flagship, critical hulls) belongs to a domain service. |
 | **Location** | Where a fleet is: a star system, a planet within one, or in FTL transit between two systems. To be detailed. Open: whether unassigned ships have a location too (hangar, shipyard). |
-| **Manufacturer** | The maker of a ship or of a component. For components, it is copied into every `ComponentModel` (Phase 2). For ships, it may influence stats (e.g. base hull) and namespaces serial numbers. |
+| **Manufacturer** | The maker of a ship or of a component. For components, it is copied into every `ComponentModel`. For ships, it may influence stats (e.g. base hull) and namespaces serial numbers. |
 | **SerialNumber** | A ship's business identifier assigned by its `Manufacturer`. **Not** the ship's identity: not globally unique (two manufacturers may reuse the same value) — business uniqueness is the composite `(Manufacturer, SerialNumber)`. A `Ship` attribute, distinct from its `ShipId`. |
