@@ -7,7 +7,7 @@ namespace App\Application\Fleet\Command;
 use App\Domain\Fleet\FleetId;
 use App\Domain\Ship\ShipId;
 
-final class DetachShip
+final readonly class DetachShip
 {
     public function __construct(
         public FleetId $fleetId,

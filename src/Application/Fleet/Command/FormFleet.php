@@ -8,7 +8,7 @@ use App\Domain\Fleet\FleetId;
 use App\Domain\Fleet\FleetName;
 use App\Domain\Ship\ShipId;
 
-final class FormFleet
+final readonly class FormFleet
 {
     public function __construct(
         public FleetId $fleetId,

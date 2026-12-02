@@ -6,7 +6,7 @@ namespace App\Application\Fleet\Command;
 
 use App\Domain\Fleet\FleetId;
 
-final class DisbandFleet
+final readonly class DisbandFleet
 {
     public function __construct(public FleetId $fleetId) {}
 }

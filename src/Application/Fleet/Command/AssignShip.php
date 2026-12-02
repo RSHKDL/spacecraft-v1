@@ -7,7 +7,7 @@ namespace App\Application\Fleet\Command;
 use App\Domain\Fleet\FleetId;
 use App\Domain\Ship\ShipId;
 
-final class AssignShip
+final readonly class AssignShip
 {
     public function __construct(
         public FleetId $fleetId,

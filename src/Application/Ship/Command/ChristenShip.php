@@ -7,7 +7,7 @@ namespace App\Application\Ship\Command;
 use App\Domain\Ship\ShipId;
 use App\Domain\Ship\ShipName;
 
-final class ChristenShip
+final readonly class ChristenShip
 {
     public function __construct(
         public ShipId $shipId,
