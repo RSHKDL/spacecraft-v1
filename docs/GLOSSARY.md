@@ -1,8 +1,8 @@
 # Glossary — Ubiquitous Language
 
 The shared vocabulary of the domain. Every term here has **one** meaning, used
-identically in conversation, tests and code. If the code and this document ever
-disagree, one of them is wrong — fix it.
+identically in conversation, tests and code. If they disagree, the code is the
+authority: update this document.
 
 ## Phase 1 — Build a ship
 
