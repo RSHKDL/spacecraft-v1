@@ -472,10 +472,21 @@ The auditor judges the code against this file only.
 
 ### APP-2 — Commands and queries are plain messages
 - **Statement**: a command or a query carries basic types and ids, no domain
-  objects, and is named for the operation. Immutable and without behaviour
+  objects, and is named for the operation. Immutable and without behavior
   *(not from V: its sample command has public setters)*.
+- **Accepted exceptions**: a command may carry value objects built by the
+  input adapter (DTO `toCommand()`, API controller, message consumer), so
+  that no command can exist with invalid data and each adapter reports the
+  failure in its own format. It stays a deliberate trade-off only while the
+  command is **never exposed** outside the process: an external producer goes
+  through an adapter with its own schema, which translates into the command.
+  Reopen it with the first durable asynchronous transport for commands: the
+  serialized messages then embed class names, so renaming a VO (ids included)
+  breaks pending messages.
 - **Source**: V ch. 14, "Sample Application Service" (checked against text), for basic types and naming; GY (unverified); N (unverified).
-- **Symptom**: a command carrying an entity or a service; logic in a message.
+- **Symptom**: a command carrying an entity or a service; logic in a message;
+  a command dispatched straight from outside the process (external producer,
+  public endpoint deserializing into it).
 - **Detection**: properties and methods of `src/Application/*/Command/*.php`
   and `*/Query/*.php`.
 
