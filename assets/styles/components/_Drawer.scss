@@ -1,0 +1,17 @@
+// Same frame as the sidebar: tertiary surface, and a header as tall as the
+// sidebar edges (`--sidebar-edge`, declared in _Sidebar.scss) so both top
+// borders line up across the page.
+.drawer {
+    --bs-offcanvas-bg: var(--bs-tertiary-bg);
+
+    .offcanvas-header {
+        flex: 0 0 var(--sidebar-edge);
+    }
+}
+
+// Blur the page behind the drawer. Bootstrap appends the backdrop to <body>,
+// outside the drawer, so this rule cannot be scoped to it: it applies to every
+// offcanvas, and the drawer is the only one.
+.offcanvas-backdrop {
+    backdrop-filter: blur(2px);
+}

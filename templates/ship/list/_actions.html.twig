@@ -1,0 +1,32 @@
+<div class="dropdown">
+    <button class="btn btn-primary btn-sm dropdown-toggle"
+            type="button"
+            data-bs-toggle="dropdown"
+            data-bs-popper-config='{"strategy":"fixed"}'
+            aria-expanded="false"
+            aria-label="{{ 'common.list.label_actions'|trans }}"
+    >
+        <twig:ux:icon name="fa7-solid:cog" aria-hidden="true" />
+    </button>
+    <ul class="dropdown-menu">
+        <li>
+            <a class="dropdown-item disabled" aria-disabled="true">
+                <twig:ux:icon name="fa7-solid:eye" aria-hidden="true" />
+                {{ 'ship.actions.details'|trans }}
+            </a>
+        </li>
+        {% if not ship.isChristened %}
+        <li>
+            <button
+                type="button"
+                class="dropdown-item"
+                hx-get="{{ path('ship_christen', {id: ship.id.value}) }}"
+                hx-target="#drawer-content"
+            >
+                <twig:ux:icon name="fa7-solid:wine-bottle" aria-hidden="true" />
+                {{ 'ship.actions.christen'|trans }}
+            </button>
+        </li>
+        {% endif %}
+    </ul>
+</div>

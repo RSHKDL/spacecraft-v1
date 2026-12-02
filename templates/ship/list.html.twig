@@ -13,6 +13,7 @@
                     <th scope="col">{{ 'ship.list.label_name'|trans }}</th>
                     <th scope="col">{{ 'ship.list.label_class'|trans }}</th>
                     <th scope="col">{{ 'ship.list.label_hull_status'|trans }}</th>
+                    <th scope="col">{{ 'common.list.label_actions'|trans }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -33,10 +34,13 @@
                         <td>
                             <span class="badge text-bg-{{ hullVariant[ship.hullStatus.value] }}">{{ ('ship.hull_status.'~ship.hullStatus.value)|trans }}</span>
                         </td>
+                        <td>
+                            {{ include('ship/list/_actions.html.twig') }}
+                        </td>
                     </tr>
                 {% else %}
                     <tr>
-                        <td colspan="3" class="text-center text-body-secondary">
+                        <td colspan="4" class="text-center text-body-secondary">
                             {{ 'ship.list.empty'|trans }}
                         </td>
                     </tr>

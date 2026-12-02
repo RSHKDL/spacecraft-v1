@@ -25,7 +25,7 @@ final class DisbandFleetController extends AbstractController
     /**
      * @throws ExceptionInterface
      */
-    #[Route('/fleets/{id}/disband', name: 'fleet_disband', requirements: ['id' => Requirement::UUID], methods: ['POST'])]
+    #[Route('/fleets/{id}/disband', name: 'fleet_disband', requirements: ['id' => Requirement::UUID_V7], methods: ['POST'])]
     public function __invoke(Request $request, string $id): Response
     {
         if (!$this->isCsrfTokenValid('submit', $request->getPayload()->getString('_token'))) {

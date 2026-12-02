@@ -88,8 +88,10 @@ Run `composer`/`bin/console` commands from inside `make bash`.
 - Integration tests are **secondary for now**, and cover the mapping seams, not
   behavior: one round-trip test per mapping path — the write path (aggregate
   mapping) and the read path (projection) are distinct seams.
-- **No functional tests** (`WebTestCase`): unit + integration only. Decisions
-  at the HTTP boundary (DTO `toCommand()`, custom constraints) are unit-tested.
+- **No functional tests** (`WebTestCase`): unit + integration only. HTTP
+  boundary code (DTO `toCommand()`, form types) is not unit-tested either: TDD
+  effort goes to the domain, then to persistence seams. Custom constraints
+  delegating to the domain are covered by the test of the domain rule they call.
 - Never test what a dependency already guarantees (`symfony/uid`, Doctrine's
   ability to INSERT). A test must break when a *decision* changes.
 - `assertSame` for scalars, `assertEquals` for value objects.

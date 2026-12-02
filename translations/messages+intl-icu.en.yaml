@@ -8,6 +8,9 @@ nav:
     fleet_list: The fleets
     crew_list: Hire a crew
 
+drawer:
+    close: Close
+
 common:
     list:
         label_actions: Actions
@@ -19,12 +22,20 @@ ship:
         label_class: Class
         label_hull_status: Hull status
         empty: No ships
+    actions:
+        details: Inspect ship
+        christen: Christen
     build:
         title: Build a new ship
         label_design: From an existing design
         design_choice: '{name}-class {class}'
         select_design_placeholder: Please choose a design.
         success: Ship built successfully
+    christen:
+        title: 'Christen the unnamed {class}'
+        info: A ship will have to be christened before it can be assigned to a fleet.
+        label_name: Name
+        success: Ship christened successfully
     hull_status:
         intact: Intact
         damaged: Damaged

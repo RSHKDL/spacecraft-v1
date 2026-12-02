@@ -22,4 +22,9 @@ final readonly class ShipView
     ) {
         $this->hullStatus =  ShipHull::create($hullCurrent, $hullMax)->getStatus();
     }
+
+    public function isChristened(): bool
+    {
+        return null !== $this->name;
+    }
 }
